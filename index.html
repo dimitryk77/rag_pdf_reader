@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat with Your Documents</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Simple scrollbar styling */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 10px;}
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 10px;}
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; margin-left: 10px; display: inline-block;}
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .status-dot { height: 10px; width: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+        .status-ready { background-color: #2ecc71; } /* Green */
+        .status-not-ready { background-color: #e74c3c; } /* Red */
+        .status-loading { background-color: #f39c12; animation: pulse 1.5s infinite ease-in-out; } /* Orange pulsing */
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans flex flex-col min-h-screen">
+
+    <header class="bg-white shadow-md p-4">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-semibold text-gray-800">Document Chat</h1>
+            <div id="statusIndicator" class="flex items-center text-sm text-gray-600">
+                <span id="statusDot" class="status-dot status-loading"></span>
+                <span id="statusText">Checking backend status...</span>
+            </div>
+        </div>
+         <div id="processedDocsHeader" class="container mx-auto text-xs text-gray-500 mt-1 hidden">
+             Processed: <span id="processedDocsList"></span>
+         </div>
+    </header>
+
+    <div class="container mx-auto p-4 md:p-6 lg:p-8 flex-grow flex flex-col">
+
+        <!-- Chat Panel -->
+        <div class="w-full bg-white p-4 rounded-lg shadow-md flex flex-col flex-grow h-[75vh]">
+            <!-- Chat Messages -->
+            <div id="chatbox" class="flex-grow overflow-y-auto mb-4 p-3 bg-gray-50 rounded border border-gray-200 space-y-4">
+                <!-- Chat messages will appear here -->
+                 <p class="text-center text-gray-500 p-4">Waiting for backend to be ready...</p>
+            </div>
+
+            <!-- User Input -->
+            <div class="mt-auto flex items-center border-t pt-4">
+                <input type="text" id="userInput" placeholder="Ask a question about the documents..."
+                       class="flex-grow border border-gray-300 rounded-l-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-200 disabled:cursor-not-allowed" disabled>
+                <button id="sendButton"
+                        class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-r-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 disabled:bg-blue-300 disabled:cursor-not-allowed flex items-center justify-center" disabled>
+                    <span>Send</span>
+                    <span id="sendLoader" class="loader ml-2 hidden"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chatbox = document.getElementById('chatbox');
+        const userInput = document.getElementById('userInput');
+        const sendButton = document.getElementById('sendButton');
+        const sendLoader = document.getElementById('sendLoader');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const processedDocsHeader = document.getElementById('processedDocsHeader');
+        const processedDocsList = document.getElementById('processedDocsList');
+
+        const backendUrl = 'http://localhost:5001'; // Adjust if needed
+
+        // --- Status Check ---
+        async function checkBackendStatus() {
+            console.log("Checking backend status...");
+            statusDot.className = 'status-dot status-loading';
+            statusText.textContent = 'Checking backend status...';
+            processedDocsHeader.classList.add('hidden');
+            userInput.disabled = true;
+            sendButton.disabled = true;
+
+            try {
+                const response = await fetch(`${backendUrl}/status`);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+
+                if (data.ready) {
+                    statusDot.className = 'status-dot status-ready';
+                    statusText.textContent = 'Ready';
+                    userInput.disabled = false;
+                    sendButton.disabled = false;
+                    chatbox.innerHTML = '<p class="text-center text-gray-500 p-4">Backend ready. Ask a question about the processed documents.</p>';
+                    userInput.focus();
+                    // Display processed documents
+                    if (data.processed_documents && data.processed_documents.length > 0) {
+                        processedDocsList.textContent = data.processed_documents.join(', ');
+                        processedDocsHeader.classList.remove('hidden');
+                    } else {
+                         processedDocsHeader.classList.add('hidden');
+                         chatbox.innerHTML = '<p class="text-center text-red-500 p-4">Backend ready, but no documents were processed successfully. Check the `data` folder and server logs.</p>';
+                    }
+                } else {
+                    statusDot.className = 'status-dot status-not-ready';
+                    statusText.textContent = 'Backend started but not ready (No docs processed)';
+                     chatbox.innerHTML = '<p class="text-center text-red-500 p-4">Backend is running, but failed to process any documents from the `data` folder. Please check server logs and restart.</p>';
+                     processedDocsHeader.classList.add('hidden');
+                }
+
+            } catch (error) {
+                console.error('Error checking backend status:', error);
+                statusDot.className = 'status-dot status-not-ready';
+                statusText.textContent = 'Backend Offline';
+                chatbox.innerHTML = `<p class="text-center text-red-500 p-4">Cannot connect to the backend server at ${backendUrl}. Please ensure it's running and accessible.</p>`;
+                 processedDocsHeader.classList.add('hidden');
+                 // Optional: Retry after a delay
+                 // setTimeout(checkBackendStatus, 5000);
+            }
+        }
+
+
+        // --- Chat Handling ---
+
+        function addMessage(sender, message, sources = []) {
+            const messageElement = document.createElement('div');
+            messageElement.classList.add('p-3', 'rounded-lg', 'max-w-[85%]', 'break-words', 'w-fit'); // Added w-fit
+
+            if (sender === 'user') {
+                messageElement.classList.add('bg-blue-100', 'self-end', 'ml-auto');
+                messageElement.textContent = message;
+            } else { // 'bot'
+                messageElement.classList.add('bg-gray-200', 'self-start', 'mr-auto');
+                // Basic HTML escaping and newline handling
+                message = message.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                let htmlContent = message.replace(/\n/g, '<br>');
+
+                // Append source information if available
+                if (sources && sources.length > 0) {
+                    htmlContent += `<br><small class="text-xs text-gray-500 mt-1 block">Sources: ${sources.join(', ')}</small>`;
+                }
+                messageElement.innerHTML = htmlContent;
+            }
+             // Clear initial/placeholder messages if they exist
+            const placeholder = chatbox.querySelector('.text-center.text-gray-500, .text-center.text-red-500');
+            if(placeholder) placeholder.remove();
+
+            chatbox.appendChild(messageElement);
+            chatbox.scrollTop = chatbox.scrollHeight;
+        }
+
+        async function sendMessage() {
+            const question = userInput.value.trim();
+            if (!question) return;
+
+            addMessage('user', question);
+            userInput.value = '';
+            sendButton.disabled = true;
+            userInput.disabled = true;
+            sendLoader.classList.remove('hidden');
+
+            try {
+                const response = await fetch(`${backendUrl}/ask`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    // No document_name needed anymore
+                    body: JSON.stringify({ question: question })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+                }
+
+                const data = await response.json();
+                addMessage('bot', data.answer, data.sources); // Pass sources to addMessage
+
+            } catch (error) {
+                console.error('Error sending message:', error);
+                addMessage('bot', `Error: ${error.message || 'Could not get an answer.'}`);
+            } finally {
+                sendButton.disabled = false;
+                userInput.disabled = false;
+                sendLoader.classList.add('hidden');
+                userInput.focus();
+            }
+        }
+
+        // --- Event Listeners ---
+        sendButton.addEventListener('click', sendMessage);
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        // --- Initial Load ---
+        document.addEventListener('DOMContentLoaded', checkBackendStatus); // Check status on load
+
+    </script>
+
+</body>
+</html>

@@ -1,0 +1,23 @@
+#Backend Framework
+
+Flask==3.0.0
+python-dotenv==1.0.1
+Flask-Cors==4.0.1
+
+#PDF Processing
+
+PyMuPDF==1.24.1
+
+#LangChain Core & Integrations
+
+langchain==0.2.1
+langchain-openai==0.1.7
+langchain-community==0.2.1
+
+#Vector Store (In-memory)
+
+faiss-cpu==1.8.0
+
+#Tokenizer (often needed by LangChain text splitters/models)
+
+tiktoken==0.7.0
